@@ -1,0 +1,1486 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Pixel World War — Dünya Piksel Savaş Haritası</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/canvas-confetti@1.9.3/dist/confetti.browser.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      width: 100%;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+      background-color: #070b14;
+      color: #f8fafc;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+    canvas#mapCanvas {
+      image-rendering: pixelated;
+      image-rendering: crisp-edges;
+      touch-action: none;
+      display: block;
+    }
+    .custom-scroll::-webkit-scrollbar { width: 6px; height: 6px; }
+    .custom-scroll::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.5); }
+    .custom-scroll::-webkit-scrollbar-thumb { background: rgba(100, 116, 139, 0.5); border-radius: 9999px; }
+    .custom-scroll::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.7); }
+  </style>
+</head>
+<body class="flex flex-col h-screen w-screen bg-[#070b14] text-slate-100">
+
+  <!-- Top Command Bar -->
+  <header class="flex items-center justify-between gap-2 px-3 py-2 bg-slate-900/95 border-b border-slate-800 z-20 shrink-0 flex-wrap">
+    <div class="flex items-center gap-2.5">
+      <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-500 to-cyan-500 flex items-center justify-center shadow-lg shadow-emerald-500/20 shrink-0">
+        <i data-lucide="globe" class="w-4 h-4 text-slate-950"></i>
+      </div>
+      <div class="leading-tight">
+        <h1 class="text-sm font-extrabold tracking-tight text-white">PIXEL WORLD WAR</h1>
+        <p class="text-[11px] text-slate-400 hidden sm:block">Dünya Piksel Fetih Haritası</p>
+      </div>
+    </div>
+
+    <!-- Active Country & Ammo -->
+    <div class="flex items-center gap-2 flex-wrap">
+      <button id="btnOpenCountryModal" class="flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 transition text-xs font-semibold">
+        <span id="activeCountrySwatch" class="w-3.5 h-3.5 rounded-sm border border-white/30 shrink-0 bg-emerald-500"></span>
+        <span id="activeCountryName" class="max-w-[110px] truncate">Yükleniyor...</span>
+        <i data-lucide="chevron-down" class="w-3.5 h-3.5 text-slate-400"></i>
+      </button>
+
+      <!-- Pixel Ammo Meter -->
+      <div class="flex items-center gap-2 px-2.5 py-1 rounded-lg bg-slate-800/80 border border-slate-700/80">
+        <div class="flex flex-col min-w-[95px] sm:min-w-[125px]">
+          <div class="flex items-center justify-between text-[11px] font-semibold">
+            <span class="text-cyan-300 flex items-center gap-1">
+              <i data-lucide="zap" class="w-3 h-3"></i>
+              <span id="ammoText">0 / 50</span>
+            </span>
+            <span class="flex items-center gap-1.5"><span id="prodRateText" class="text-emerald-400">+0.05/sn</span><span id="cooldownBadge" class="text-amber-300">Hazır (20s)</span></span>
+          </div>
+          <div class="w-full h-1.5 bg-slate-950 rounded-full overflow-hidden mt-0.5">
+            <div id="ammoBar" class="h-full bg-gradient-to-r from-cyan-400 to-emerald-400 transition-all duration-150" style="width: 0%"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Factory Shop Button -->
+      <button id="btnOpenShop" class="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-slate-950 font-bold text-xs shadow-lg shadow-amber-500/20 transition">
+        <i data-lucide="factory" class="w-3.5 h-3.5"></i>
+        <span>Fabrikalar</span>
+        <span id="totalFactoriesBadge" class="px-1.5 py-0.5 rounded bg-slate-950/20 text-[10px] font-extrabold">0</span>
+      </button>
+    </div>
+
+    <!-- Utility Buttons -->
+    <div class="flex items-center gap-1.5">
+      <div id="userBadge" class="hidden items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-800/90 border border-slate-700 text-xs">
+        <span id="userAvatar" class="w-5 h-5 rounded-full bg-gradient-to-br from-blue-500 to-cyan-400 text-slate-950 font-extrabold text-[10px] flex items-center justify-center shrink-0">G</span>
+        <span id="userName" class="hidden sm:inline font-semibold text-slate-200 max-w-[90px] truncate">Oyuncu</span>
+        <button id="btnLogout" title="Çıkış Yap" class="p-0.5 rounded hover:bg-slate-700 text-slate-400 hover:text-rose-400 transition">
+          <i data-lucide="log-out" class="w-3.5 h-3.5"></i>
+        </button>
+      </div>
+      <button id="btnToggleAI" title="AI Rakip Ülkeler" class="flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 text-xs font-semibold transition">
+        <i data-lucide="swords" class="w-3.5 h-3.5"></i>
+        <span class="hidden md:inline" id="aiLabel">Savaş: Açık</span>
+      </button>
+      <button id="btnToggleSound" title="Ses Aç/Kapat" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 transition">
+        <i data-lucide="volume-2" id="soundIcon" class="w-4 h-4"></i>
+      </button>
+      <button id="btnToggleSidebar" title="Sıralama Paneli" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-slate-300 transition lg:hidden">
+        <i data-lucide="trophy" class="w-4 h-4"></i>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Workspace -->
+  <div class="relative flex-1 flex overflow-hidden">
+
+    <!-- Map Viewport -->
+    <main id="mapContainer" class="relative flex-1 bg-[#070b14] overflow-hidden cursor-crosshair">
+      <canvas id="mapCanvas"></canvas>
+
+      <!-- Loading Overlay -->
+      <div id="loadingOverlay" class="absolute inset-0 bg-[#070b14]/95 flex flex-col items-center justify-center z-30 gap-3">
+        <div class="w-10 h-10 border-4 border-cyan-500/30 border-t-cyan-400 rounded-full animate-spin"></div>
+        <p class="text-sm font-semibold text-slate-200">Dünya ülkeleri piksellere bölünüyor...</p>
+        <p class="text-xs text-slate-400">Natural Earth harita verisi yükleniyor</p>
+      </div>
+
+      <!-- Hover Tooltip -->
+      <div id="mapTooltip" class="pointer-events-none hidden absolute z-20 px-2.5 py-1.5 rounded-lg bg-slate-900/95 border border-slate-700 shadow-xl text-xs">
+        <div class="flex items-center gap-2">
+          <span id="tooltipSwatch" class="w-2.5 h-2.5 rounded-sm border border-white/30"></span>
+          <span id="tooltipCountry" class="font-bold text-white">Okyanus</span>
+        </div>
+        <div id="tooltipMeta" class="text-[10px] text-slate-400 mt-0.5">x: 0, y: 0</div>
+      </div>
+
+      <!-- Bottom Floating Toolbar -->
+      <div class="absolute bottom-3 left-1/2 -translate-x-1/2 z-20 flex items-center gap-1.5 px-2.5 py-1.5 rounded-2xl bg-slate-900/95 border border-slate-700/90 shadow-2xl backdrop-blur max-w-[96vw] overflow-x-auto">
+        <button id="toolPaint" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-cyan-500 text-slate-950 font-bold text-xs transition shrink-0">
+          <i data-lucide="paintbrush" class="w-3.5 h-3.5"></i>
+          <span>Boya</span>
+        </button>
+        <button id="toolPan" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs transition shrink-0">
+          <i data-lucide="hand" class="w-3.5 h-3.5"></i>
+          <span>Kaydır</span>
+        </button>
+        <button id="toolPick" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs transition shrink-0">
+          <i data-lucide="crosshair" class="w-3.5 h-3.5"></i>
+          <span>Ülke Seç</span>
+        </button>
+
+        <div class="w-px h-5 bg-slate-700 mx-0.5 shrink-0"></div>
+
+        <!-- Brush Size -->
+        <div class="flex items-center gap-1 shrink-0" title="Fırça Boyutu">
+          <button data-brush="1" class="brush-btn px-2 py-1 rounded-lg bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 text-[11px] font-bold">1×1</button>
+          <button data-brush="2" class="brush-btn px-2 py-1 rounded-lg bg-slate-800 text-slate-400 border border-slate-700 text-[11px] font-bold">2×2</button>
+          <button data-brush="3" class="brush-btn px-2 py-1 rounded-lg bg-slate-800 text-slate-400 border border-slate-700 text-[11px] font-bold">3×3</button>
+        </div>
+
+        <div class="w-px h-5 bg-slate-700 mx-0.5 shrink-0"></div>
+
+        <!-- Border Rule Toggle -->
+        <button id="btnBorderRule" title="Sadece sınır komşusu pikselleri boya veya serbest boya" class="flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-500/30 text-[11px] font-semibold transition shrink-0">
+          <i data-lucide="shield" class="w-3.5 h-3.5"></i>
+          <span id="borderRuleLabel">Sınır Kuralı: Açık</span>
+        </button>
+
+        <!-- Zoom Controls -->
+        <div class="flex items-center gap-1 shrink-0 ml-1">
+          <button id="btnZoomIn" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition" title="Yakınlaştır">
+            <i data-lucide="zoom-in" class="w-3.5 h-3.5"></i>
+          </button>
+          <button id="btnZoomOut" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition" title="Uzaklaştır">
+            <i data-lucide="zoom-out" class="w-3.5 h-3.5"></i>
+          </button>
+          <button id="btnResetView" class="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 transition" title="Haritayı Sıfırla">
+            <i data-lucide="maximize-2" class="w-3.5 h-3.5"></i>
+          </button>
+        </div>
+      </div>
+
+      <!-- Toast Container -->
+      <div id="toastContainer" class="pointer-events-none absolute top-3 left-3 z-30 flex flex-col gap-2 max-w-xs"></div>
+    </main>
+
+    <!-- Right Sidebar: Leaderboard & Live Conquest Log -->
+    <aside id="sidebarPanel" class="hidden lg:flex flex-col w-80 bg-slate-900/95 border-l border-slate-800 z-20 shrink-0 absolute lg:relative right-0 top-0 bottom-0 shadow-2xl lg:shadow-none">
+      <div class="p-3 border-b border-slate-800 flex items-center justify-between">
+        <div class="flex items-center gap-2">
+          <i data-lucide="trophy" class="w-4 h-4 text-amber-400"></i>
+          <h2 class="text-xs font-bold uppercase tracking-wider text-slate-200">Dünya Hakimiyeti</h2>
+        </div>
+        <button id="btnCloseSidebar" class="lg:hidden p-1 rounded hover:bg-slate-800 text-slate-400">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- My Country Stats Card -->
+      <div class="p-3 bg-slate-800/50 border-b border-slate-800">
+        <div class="flex items-center justify-between mb-1.5">
+          <span class="text-[11px] text-slate-400 font-medium">Seçili Ülke İstatistikleri</span>
+          <span id="statRank" class="text-[11px] font-bold text-cyan-400">#-</span>
+        </div>
+        <div class="grid grid-cols-3 gap-2 text-center">
+          <div class="p-2 rounded-lg bg-slate-900/80 border border-slate-800">
+            <div id="statPixels" class="text-sm font-extrabold text-white">0</div>
+            <div class="text-[10px] text-slate-400">Piksel</div>
+          </div>
+          <div class="p-2 rounded-lg bg-slate-900/80 border border-slate-800">
+            <div id="statShare" class="text-sm font-extrabold text-emerald-400">0%</div>
+            <div class="text-[10px] text-slate-400">Dünya Payı</div>
+          </div>
+          <div class="p-2 rounded-lg bg-slate-900/80 border border-slate-800">
+            <div id="statPaintSpeed" class="text-sm font-extrabold text-amber-400">20.0 sn</div>
+            <div class="text-[10px] text-slate-400">Bekleme Süresi</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Top Countries List -->
+      <div class="flex-1 overflow-y-auto custom-scroll p-3 space-y-1.5" id="leaderboardList"></div>
+
+      <!-- Live Conquest Feed -->
+      <div class="h-40 border-t border-slate-800 p-3 flex flex-col bg-slate-950/60">
+        <div class="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-slate-400 mb-2">
+          <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
+          <span>Canlı Fetih Akışı</span>
+        </div>
+        <div id="conquestLog" class="flex-1 overflow-y-auto custom-scroll space-y-1 text-[11px] text-slate-300"></div>
+      </div>
+    </aside>
+  </div>
+
+  <!-- Country Selector Modal -->
+  <div id="countryModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md max-h-[82vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="p-4 border-b border-slate-800 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-white">Ülkeni Seç</h3>
+          <p class="text-xs text-slate-400">Haritadaki tüm ülkeler piksel piksel oynanabilir</p>
+        </div>
+        <button id="btnCloseCountryModal" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+      <div class="p-3 border-b border-slate-800">
+        <input id="countrySearchInput" type="text" placeholder="Ülke ara (ör. Turkey, Germany, Brazil)..." class="w-full px-3 py-2 rounded-xl bg-slate-950 border border-slate-700 text-sm text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500" />
+      </div>
+      <div id="countryModalList" class="flex-1 overflow-y-auto custom-scroll p-2 space-y-1"></div>
+    </div>
+  </div>
+
+  <!-- Factory & Real-Money Shop Modal -->
+  <div id="shopModal" class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-2xl max-h-[90vh] flex flex-col shadow-2xl overflow-hidden">
+      <div class="p-4 border-b border-slate-800 flex items-center justify-between bg-gradient-to-r from-slate-900 via-slate-900 to-amber-950/30">
+        <div class="flex items-center gap-2.5">
+          <div class="w-9 h-9 rounded-xl bg-amber-500/20 border border-amber-500/40 flex items-center justify-center text-amber-400">
+            <i data-lucide="factory" class="w-5 h-5"></i>
+          </div>
+          <div>
+            <h3 class="text-base font-bold text-white">Ülke Fabrikaları & Güçlendirme Mağazası</h3>
+            <p class="text-xs text-slate-400">Fabrika kurarak piksel üretim ve boyama hızını kalıcı olarak artır</p>
+          </div>
+        </div>
+        <button id="btnCloseShop" class="p-1.5 rounded-lg hover:bg-slate-800 text-slate-400">
+          <i data-lucide="x" class="w-4 h-4"></i>
+        </button>
+      </div>
+
+      <!-- Shop Tabs -->
+      <div class="flex border-b border-slate-800 px-4 gap-4 text-xs font-semibold">
+        <button id="tabShopBuy" class="py-2.5 border-b-2 border-amber-400 text-amber-300">Fabrika Satın Al</button>
+        <button id="tabShopBackend" class="py-2.5 border-b-2 border-transparent text-slate-400 hover:text-slate-200">Gerçek Ödeme & GitHub Altyapısı</button>
+      </div>
+
+      <!-- Tab 1: Factory Cards -->
+      <div id="shopBuyContent" class="p-4 overflow-y-auto custom-scroll space-y-4">
+        <div class="flex items-center justify-between p-3 rounded-xl bg-slate-950/70 border border-slate-800 text-xs">
+          <div>
+            <span class="text-slate-400">Aktif Ülke:</span>
+            <span id="shopCountryName" class="font-bold text-white ml-1">-</span>
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="text-emerald-400 font-semibold">Üretim: <strong id="shopProdRate">+1.0/sn</strong></span>
+            <span class="text-amber-400 font-semibold">Boyama: <strong id="shopPaintRate">2/sn</strong></span>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3" id="factoryCardsContainer"></div>
+
+        <!-- Simulated Checkout Box -->
+        <div id="checkoutPanel" class="hidden p-4 rounded-xl bg-slate-950 border border-amber-500/40 space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="flex items-center gap-2">
+              <i data-lucide="credit-card" class="w-4 h-4 text-amber-400"></i>
+              <span class="text-sm font-bold text-white" id="checkoutTitle">Güvenli Ödeme (Test Modu)</span>
+            </div>
+            <span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 text-[10px] font-bold">SANDBOX / DEMO</span>
+          </div>
+          <p class="text-xs text-slate-400" id="checkoutDesc"></p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            <div>
+              <label class="block text-slate-400 mb-1">Ödeme Sağlayıcısı</label>
+              <select id="paymentProvider" class="w-full px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-white">
+                <option value="iyzico">iyzico (TRY ₺)</option>
+                <option value="stripe">Stripe (USD $)</option>
+                <option value="lemonsqueezy">Lemon Squeezy (Global)</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-slate-400 mb-1">Test Kartı (Simülasyon)</label>
+              <input type="text" value="4242 •••• •••• 4242" readonly class="w-full px-2.5 py-2 rounded-lg bg-slate-900 border border-slate-700 text-slate-300" />
+            </div>
+          </div>
+          <div class="flex items-center justify-end gap-2 pt-1">
+            <button id="btnCancelCheckout" class="px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-semibold text-slate-300">İptal</button>
+            <button id="btnConfirmCheckout" class="px-4 py-1.5 rounded-lg bg-emerald-500 hover:bg-emerald-400 text-slate-950 text-xs font-extrabold transition">Ödemeyi Onayla & Fabrikayı Kur</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Tab 2: GitHub + Real Payment Architecture Guide -->
+      <div id="shopBackendContent" class="hidden p-4 overflow-y-auto custom-scroll space-y-3 text-xs text-slate-300 leading-relaxed">
+        <div class="p-3 rounded-xl bg-cyan-500/10 border border-cyan-500/30 text-cyan-200">
+          <strong>GitHub Pages + Gerçek Para Entegrasyonu:</strong> Bu HTML dosyası doğrudan GitHub Pages üzerinde çalışır. Gerçek parayla satış yapabilmek için ödeme doğrulamasını sunucu tarafında (ör. Cloudflare Workers, Supabase Edge Functions veya Node.js) çalıştırmanız gerekir.
+        </div>
+        <div class="space-y-2">
+          <h4 class="font-bold text-white">1. Ödeme Akışı</h4>
+          <p>Oyuncu "Satın Al" butonuna bastığında ön yüz backend'inize <code>POST /api/checkout</code> isteği atar; sunucu iyzico veya Stripe ödeme oturumu oluşturur.</p>
+          <h4 class="font-bold text-white">2. Webhook ile Fabrika Ekleme</h4>
+          <p>Ödeme başarılı olduğunda iyzico/Stripe sunucunuza imzalı bir <code>webhook</code> gönderir. Sunucu veri tabanında ülkenin fabrika sayısını artırır ve WebSocket ile tüm oyunculara bildirir.</p>
+          <h4 class="font-bold text-white">3. Hile Koruması</h4>
+          <p>Piksel üretim hızı (<code>ammoRate</code>) ve boyama hızı (<code>paintRate</code>) istemcide değil sunucuda kontrol edilir.</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Google Sign-In Screen -->
+  <div id="loginModal" class="hidden fixed inset-0 z-50 bg-[#070b14]/90 backdrop-blur-md flex items-center justify-center p-4">
+    <div class="bg-slate-900 border border-slate-700 rounded-2xl w-full max-w-md p-6 shadow-2xl space-y-5">
+      <div class="flex items-center gap-3">
+        <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-emerald-500 to-cyan-500 flex items-center justify-center shadow-lg shadow-emerald-500/20 shrink-0">
+          <i data-lucide="globe" class="w-6 h-6 text-slate-950"></i>
+        </div>
+        <div>
+          <h2 class="text-lg font-extrabold text-white tracking-tight">PIXEL WORLD WAR</h2>
+          <p class="text-xs text-slate-400">Oynamak ve ülkeni savunmak için Google hesabınla giriş yap</p>
+        </div>
+      </div>
+
+      <div id="googleChooserStep" class="space-y-3">
+        <button id="btnGoogleMainSignIn" class="w-full flex items-center justify-center gap-3 py-3 px-4 rounded-xl bg-white hover:bg-slate-100 text-slate-900 font-bold text-sm shadow-lg transition">
+          <svg class="w-5 h-5" viewBox="0 0 24 24" aria-hidden="true">
+            <path fill="#4285F4" d="M23.745 12.27c0-.7-.06-1.4-.19-2.07H12v4.51h6.6c-.29 1.52-1.14 2.82-2.4 3.68v3.05h3.88c2.27-2.09 3.665-5.17 3.665-9.17z"/>
+            <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3.05c-1.08.72-2.45 1.16-4.05 1.16-3.12 0-5.77-2.11-6.72-4.96H1.29v3.14C3.26 21.3 7.31 24 12 24z"/>
+            <path fill="#FBBC05" d="M5.28 14.24c-.24-.72-.38-1.49-.38-2.24s.14-1.52.38-2.24V6.62H1.29C.47 8.24 0 10.06 0 12s.47 3.76 1.29 5.38l3.99-3.14z"/>
+            <path fill="#EA4335" d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.31 0 3.26 2.7 1.29 6.62l3.99 3.14c.95-2.85 3.6-4.96 6.72-4.96z"/>
+          </svg>
+          <span>Google ile Giriş Yap</span>
+        </button>
+
+        <div id="googleAccountForm" class="hidden space-y-2.5 p-3.5 rounded-xl bg-slate-950 border border-slate-800">
+          <p class="text-[11px] font-semibold text-slate-300">Google Hesabını Seç veya Gir (Demo Modu)</p>
+          <div class="grid grid-cols-1 gap-1.5">
+            <button data-demo-google="Ahmet Yılmaz|ahmet.yilmaz@gmail.com" class="demo-google-btn flex items-center gap-2.5 p-2 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-800 text-left transition">
+              <span class="w-7 h-7 rounded-full bg-emerald-500 text-slate-950 font-extrabold text-xs flex items-center justify-center">AY</span>
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-white truncate">Ahmet Yılmaz</div>
+                <div class="text-[10px] text-slate-400 truncate">ahmet.yilmaz@gmail.com</div>
+              </div>
+            </button>
+          </div>
+          <div class="pt-1 border-t border-slate-800 space-y-2">
+            <input id="customGoogleName" type="text" placeholder="Adın Soyadın" class="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500" />
+            <input id="customGoogleEmail" type="email" placeholder="ornek@gmail.com" class="w-full px-3 py-1.5 rounded-lg bg-slate-900 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500" />
+            <button id="btnConfirmCustomGoogle" class="w-full py-2 rounded-lg bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-bold text-xs transition">Bu Hesapla Devam Et</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="p-3 rounded-xl bg-slate-950/70 border border-slate-800 text-[11px] text-slate-400 leading-relaxed">
+        <strong class="text-slate-200">GitHub Pages Canlı Google Girişi:</strong> Gerçek Google OAuth için Google Cloud Console'dan bir <code>Client ID</code> alıp <code>accounts.google.com/gsi/client</code> scriptini ekleyerek buradaki giriş butonuna bağlayabilirsin.
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // =========================================================================
+    // CONFIGURATION & STATE
+    // =========================================================================
+    const GRID_W = 3060;
+    const GRID_H = 1530;
+    const TOPO_URL = 'https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json';
+
+    const FACTORY_TIERS = [
+      {
+        id: 'workshop',
+        name: 'Piksel Atölyesi',
+        desc: 'Bekleme süresini kısaltır ve piksel üretimini 2 katına çıkarır.',
+        priceTRY: '₺49,90',
+        priceUSD: '$1.49',
+        prodBonus: 0.05,
+        paintBonus: 1.0,
+        capBonus: 25,
+        unlockBrush: 1,
+        badge: 'Başlangıç',
+        color: 'from-cyan-500 to-blue-500'
+      },
+      {
+        id: 'factory',
+        name: 'Otomatik Fabrika',
+        desc: 'Hızlı piksel üretimi + 2×2 fırça kilidi açar.',
+        priceTRY: '₺149,90',
+        priceUSD: '$4.49',
+        prodBonus: 0.2,
+        paintBonus: 3.0,
+        capBonus: 70,
+        unlockBrush: 2,
+        badge: 'Popüler',
+        color: 'from-amber-500 to-orange-500'
+      },
+      {
+        id: 'mega',
+        name: 'Mega Kompleks',
+        desc: 'Çok hızlı üretim ve boyama + 3×3 fetih fırçası açar.',
+        priceTRY: '₺399,90',
+        priceUSD: '$11.99',
+        prodBonus: 0.6,
+        paintBonus: 8.0,
+        capBonus: 200,
+        unlockBrush: 3,
+        badge: 'Maksimum Güç',
+        color: 'from-fuchsia-500 to-rose-500'
+      }
+    ];
+
+    const state = {
+      countries: [],         // { id, name, color, rgb, pixels, factories: {workshop:0, factory:0, mega:0} }
+      ownerGrid: null,       // Int16Array(GRID_W * GRID_H), -1 = ocean, >= 0 = country index
+      imageData: null,
+      activeCountryIdx: 0,
+      user: null,
+      ammo: 15,
+      maxAmmo: 50,
+      tool: 'paint',         // 'paint' | 'pan' | 'pick'
+      brushSize: 1,
+      unlockedBrush: 1,
+      borderRule: true,      // true = must border own territory (or ocean edge of enemy)
+      aiEnabled: true,
+      soundEnabled: true,
+      audioCtx: null,
+      // Camera
+      zoom: 1,
+      panX: 0,
+      panY: 0,
+      isDragging: false,
+      isPainting: false,
+      lastMouseX: 0,
+      lastMouseY: 0,
+      lastPaintTime: 0,
+      pendingTier: null,
+      totalLandPixels: 0,
+      logs: []
+    };
+
+    // DOM Elements
+    const canvas = document.getElementById('mapCanvas');
+    const ctx = canvas.getContext('2d');
+    const mapContainer = document.getElementById('mapContainer');
+    const offscreen = document.createElement('canvas');
+    offscreen.width = GRID_W;
+    offscreen.height = GRID_H;
+    const offCtx = offscreen.getContext('2d', { willReadFrequently: true });
+
+    // =========================================================================
+    // AUDIO SYNTHESIS (Web Audio API — zero external files)
+    // =========================================================================
+    function initAudio() {
+      if (!state.audioCtx) {
+        const AudioContext = window.AudioContext || window.webkitAudioContext;
+        if (AudioContext) state.audioCtx = new AudioContext();
+      }
+      if (state.audioCtx && state.audioCtx.state === 'suspended') {
+        state.audioCtx.resume();
+      }
+    }
+
+    function playTone(freq, duration = 0.06, type = 'sine', vol = 0.06) {
+      if (!state.soundEnabled) return;
+      initAudio();
+      if (!state.audioCtx) return;
+      const osc = state.audioCtx.createOscillator();
+      const gain = state.audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, state.audioCtx.currentTime);
+      gain.gain.setValueAtTime(vol, state.audioCtx.currentTime);
+      gain.gain.exponentialRampToValueAtTime(0.001, state.audioCtx.currentTime + duration);
+      osc.connect(gain);
+      gain.connect(state.audioCtx.destination);
+      osc.start();
+      osc.stop(state.audioCtx.currentTime + duration);
+    }
+
+    // =========================================================================
+    // COLOR & HELPERS
+    // =========================================================================
+    function hslToRgb(h, s, l) {
+      s /= 100; l /= 100;
+      const k = n => (n + h / 30) % 12;
+      const a = s * Math.min(l, 1 - l);
+      const f = n => l - a * Math.max(-1, Math.min(k(n) - 3, Math.min(9 - k(n), 1)));
+      return [Math.round(255 * f(0)), Math.round(255 * f(8)), Math.round(255 * f(4))];
+    }
+
+    function getCountryColor(index) {
+      const hue = (index * 137.508) % 360;
+      const sat = 65 + (index % 3) * 10;
+      const light = 46 + (index % 4) * 5;
+      const rgb = hslToRgb(hue, sat, light);
+      return {
+        rgb,
+        hex: `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`
+      };
+    }
+
+    function showToast(msg, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const el = document.createElement('div');
+      const colors = {
+        info: 'bg-slate-900/95 border-slate-700 text-slate-100',
+        success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200',
+        warn: 'bg-amber-950/95 border-amber-500/50 text-amber-200'
+      };
+      el.className = `px-3 py-2 rounded-xl border text-xs font-medium shadow-xl transition-all duration-300 ${colors[type] || colors.info}`;
+      el.textContent = msg;
+      container.appendChild(el);
+      setTimeout(() => {
+        el.style.opacity = '0';
+        setTimeout(() => el.remove(), 300);
+      }, 2600);
+    }
+
+    function addLog(text) {
+      state.logs.unshift(text);
+      if (state.logs.length > 25) state.logs.pop();
+      const logEl = document.getElementById('conquestLog');
+      logEl.innerHTML = state.logs.map(l => `<div class="leading-snug border-l-2 border-slate-700 pl-2">${l}</div>`).join('');
+    }
+
+    // =========================================================================
+    // MAP LOADING & PIXEL RASTERIZATION
+    // =========================================================================
+    async function loadWorldMap() {
+      try {
+        const res = await fetch(TOPO_URL);
+        if (!res.ok) throw new Error('Harita verisi alınamadı');
+        const topo = await res.json();
+        const geo = topojson.feature(topo, topo.objects.countries);
+
+        const projection = d3.geoNaturalEarth1().fitExtent([[6, 6], [GRID_W - 6, GRID_H - 6]], geo);
+        const path = d3.geoPath(projection, offCtx);
+
+        state.ownerGrid = new Int16Array(GRID_W * GRID_H).fill(-1);
+        state.countries = [];
+        state.totalLandPixels = 0;
+
+        // Rasterize each country individually via its bounding box for 100% crisp borders
+        geo.features.forEach((feat, idx) => {
+          let name = (feat.properties && feat.properties.name) ? feat.properties.name : `Ülke ${idx + 1}`;
+          if (name === 'Turkey') name = 'Türkiye';
+
+          const c = getCountryColor(idx);
+          const countryObj = {
+            id: idx,
+            name,
+            color: c.hex,
+            rgb: c.rgb,
+            pixels: 0,
+            factories: { workshop: 0, factory: 0, mega: 0 }
+          };
+          state.countries.push(countryObj);
+
+          const bounds = path.bounds(feat);
+          if (!bounds || !isFinite(bounds[0][0])) return;
+
+          const x0 = Math.max(0, Math.floor(bounds[0][0]) - 1);
+          const y0 = Math.max(0, Math.floor(bounds[0][1]) - 1);
+          const x1 = Math.min(GRID_W - 1, Math.ceil(bounds[1][0]) + 1);
+          const y1 = Math.min(GRID_H - 1, Math.ceil(bounds[1][1]) + 1);
+          const w = x1 - x0 + 1;
+          const h = y1 - y0 + 1;
+          if (w <= 0 || h <= 0) return;
+
+          offCtx.clearRect(x0, y0, w, h);
+          offCtx.beginPath();
+          path(feat);
+          offCtx.fillStyle = '#ffffff';
+          offCtx.fill();
+
+          const img = offCtx.getImageData(x0, y0, w, h).data;
+          let count = 0;
+          for (let py = 0; py < h; py++) {
+            for (let px = 0; px < w; px++) {
+              const alpha = img[(py * w + px) * 4 + 3];
+              if (alpha > 110) {
+                const gx = x0 + px;
+                const gy = y0 + py;
+                const gIdx = gy * GRID_W + gx;
+                if (state.ownerGrid[gIdx] === -1) {
+                  state.ownerGrid[gIdx] = idx;
+                  count++;
+                }
+              }
+            }
+          }
+
+          // Guarantee tiny island nations still get at least 1 pixel
+          if (count === 0) {
+            const centroid = path.centroid(feat);
+            if (centroid && isFinite(centroid[0]) && isFinite(centroid[1])) {
+              const cx = Math.max(0, Math.min(GRID_W - 1, Math.round(centroid[0])));
+              const cy = Math.max(0, Math.min(GRID_H - 1, Math.round(centroid[1])));
+              const gIdx = cy * GRID_W + cx;
+              if (state.ownerGrid[gIdx] === -1) {
+                state.ownerGrid[gIdx] = idx;
+                count = 1;
+              }
+            }
+          }
+
+          countryObj.pixels = count;
+          state.totalLandPixels += count;
+        });
+
+        // Default select Türkiye if present, else largest country
+        const trIdx = state.countries.findIndex(c => c.name === 'Türkiye');
+        state.activeCountryIdx = trIdx >= 0 ? trIdx : 0;
+
+        state.imageData = offCtx.createImageData(GRID_W, GRID_H);
+        rebuildOffscreenPixels();
+        resizeCanvas();
+        resetView();
+        updateHUD();
+        updateLeaderboard();
+
+        document.getElementById('loadingOverlay').classList.add('hidden');
+        addLog('Harita hazır! Sınır komşularını boyayarak fetih başlat.');
+      } catch (err) {
+        document.getElementById('loadingOverlay').innerHTML = `
+          <div class="text-center p-6 max-w-sm">
+            <p class="text-rose-400 font-bold text-sm mb-2">Harita yüklenemedi</p>
+            <p class="text-xs text-slate-400">${err.message}. İnternet bağlantınızı kontrol edip sayfayı yenileyin.</p>
+          </div>
+        `;
+      }
+    }
+
+    function rebuildOffscreenPixels() {
+      const data = state.imageData.data;
+      for (let i = 0; i < GRID_W * GRID_H; i++) {
+        const owner = state.ownerGrid[i];
+        const p = i * 4;
+        if (owner === -1) {
+          // Deep ocean with subtle grid feel
+          data[p] = 10;
+          data[p + 1] = 18;
+          data[p + 2] = 36;
+          data[p + 3] = 255;
+        } else {
+          const rgb = state.countries[owner].rgb;
+          data[p] = rgb[0];
+          data[p + 1] = rgb[1];
+          data[p + 2] = rgb[2];
+          data[p + 3] = 255;
+        }
+      }
+      offCtx.putImageData(state.imageData, 0, 0);
+    }
+
+    function setPixelInBuffer(gx, gy, countryIdx) {
+      const idx = gy * GRID_W + gx;
+      const oldOwner = state.ownerGrid[idx];
+      if (oldOwner === countryIdx) return false;
+
+      if (oldOwner >= 0) {
+        state.countries[oldOwner].pixels = Math.max(0, state.countries[oldOwner].pixels - 1);
+      } else {
+        state.totalLandPixels++;
+      }
+      state.ownerGrid[idx] = countryIdx;
+      state.countries[countryIdx].pixels++;
+
+      offCtx.fillStyle = state.countries[countryIdx].color;
+      offCtx.fillRect(gx, gy, 1, 1);
+      return true;
+    }
+
+    // =========================================================================
+    // RENDER & CAMERA
+    // =========================================================================
+    function resizeCanvas() {
+      const rect = mapContainer.getBoundingClientRect();
+      canvas.width = Math.max(1, Math.floor(rect.width));
+      canvas.height = Math.max(1, Math.floor(rect.height));
+      renderMap();
+    }
+
+    function resetView() {
+      const scaleX = canvas.width / GRID_W;
+      const scaleY = canvas.height / GRID_H;
+      state.zoom = Math.min(scaleX, scaleY) * 0.96;
+      state.panX = (canvas.width - GRID_W * state.zoom) / 2;
+      state.panY = (canvas.height - GRID_H * state.zoom) / 2;
+      renderMap();
+    }
+
+    function renderMap() {
+      if (!state.imageData) return;
+      ctx.fillStyle = '#070b14';
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.save();
+      ctx.translate(state.panX, state.panY);
+      ctx.scale(state.zoom, state.zoom);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(offscreen, 0, 0);
+
+      // Subtle pixel grid lines when zoomed in closely
+      if (state.zoom >= 4) {
+        ctx.strokeStyle = 'rgba(255,255,255,0.08)';
+        ctx.lineWidth = 1 / state.zoom;
+        const startX = Math.max(0, Math.floor(-state.panX / state.zoom));
+        const endX = Math.min(GRID_W, Math.ceil((canvas.width - state.panX) / state.zoom));
+        const startY = Math.max(0, Math.floor(-state.panY / state.zoom));
+        const endY = Math.min(GRID_H, Math.ceil((canvas.height - state.panY) / state.zoom));
+        ctx.beginPath();
+        for (let x = startX; x <= endX; x++) {
+          ctx.moveTo(x, startY);
+          ctx.lineTo(x, endY);
+        }
+        for (let y = startY; y <= endY; y++) {
+          ctx.moveTo(startX, y);
+          ctx.lineTo(endX, y);
+        }
+        ctx.stroke();
+      }
+      ctx.restore();
+    }
+
+    function screenToGrid(clientX, clientY) {
+      const rect = canvas.getBoundingClientRect();
+      const sx = clientX - rect.left;
+      const sy = clientY - rect.top;
+      const gx = Math.floor((sx - state.panX) / state.zoom);
+      const gy = Math.floor((sy - state.panY) / state.zoom);
+      return { gx, gy, sx, sy };
+    }
+
+    // =========================================================================
+    // GAME MECHANICS: PRODUCTION, PAINTING, BORDER RULE
+    // =========================================================================
+    function getProductionRate(country) {
+      if (!country) return 0.05;
+      const base = 0.05; // 1 piksel / 20 saniye
+      const factoryBoost =
+        country.factories.workshop * 0.05 +
+        country.factories.factory * 0.2 +
+        country.factories.mega * 0.6;
+      return +(base + factoryBoost).toFixed(2);
+    }
+
+    function getPaintCooldownSec(country) {
+      if (!country) return 20.0;
+      const speedMult = 1.0 +
+        country.factories.workshop * 1.0 +
+        country.factories.factory * 3.0 +
+        country.factories.mega * 8.0;
+      return +(20.0 / speedMult).toFixed(1);
+    }
+
+    function getMaxAmmo(country) {
+      if (!country) return 50;
+      return 50 +
+        country.factories.workshop * 25 +
+        country.factories.factory * 70 +
+        country.factories.mega * 200;
+    }
+
+    function hasAdjacentOwner(gx, gy, countryIdx) {
+      const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+      for (const [dx, dy] of dirs) {
+        const nx = gx + dx;
+        const ny = gy + dy;
+        if (nx >= 0 && nx < GRID_W && ny >= 0 && ny < GRID_H) {
+          if (state.ownerGrid[ny * GRID_W + nx] === countryIdx) return true;
+        }
+      }
+      return false;
+    }
+
+    function paintAt(gx, gy) {
+      if (!state.user) {
+        document.getElementById('loginModal').classList.remove('hidden');
+        return;
+      }
+      const now = performance.now();
+      const myCountry = state.countries[state.activeCountryIdx];
+      if (!myCountry) return;
+
+      const cooldownMs = getPaintCooldownSec(myCountry) * 1000;
+      const elapsed = now - state.lastPaintTime;
+      if (state.lastPaintTime > 0 && elapsed < cooldownMs) {
+        const rem = ((cooldownMs - elapsed) / 1000).toFixed(1);
+        if (state.isPainting && !state.lastWarnTime || (now - (state.lastWarnTime || 0) > 1500)) {
+          state.lastWarnTime = now;
+          showToast(`Sonraki piksel için ${rem} sn bekle`, 'info');
+        }
+        return;
+      }
+
+      const radius = state.brushSize === 1 ? 0 : (state.brushSize === 2 ? 1 : 1);
+      const offsets = [];
+      if (state.brushSize === 1) {
+        offsets.push([0, 0]);
+      } else if (state.brushSize === 2) {
+        offsets.push([0,0],[1,0],[0,1],[1,1]);
+      } else {
+        for (let dy = -1; dy <= 1; dy++) {
+          for (let dx = -1; dx <= 1; dx++) offsets.push([dx, dy]);
+        }
+      }
+
+      let paintedCount = 0;
+      let conqueredFrom = null;
+
+      for (const [dx, dy] of offsets) {
+        if (state.ammo < 1) break;
+        const px = gx + dx;
+        const py = gy + dy;
+        if (px < 0 || px >= GRID_W || py < 0 || py >= GRID_H) continue;
+
+        const idx = py * GRID_W + px;
+        const currentOwner = state.ownerGrid[idx];
+        if (currentOwner === state.activeCountryIdx) continue;
+
+        if (state.borderRule && !hasAdjacentOwner(px, py, state.activeCountryIdx)) {
+          continue;
+        }
+
+        if (currentOwner >= 0) {
+          conqueredFrom = state.countries[currentOwner].name;
+        }
+
+        if (setPixelInBuffer(px, py, state.activeCountryIdx)) {
+          state.ammo -= 1;
+          paintedCount++;
+        }
+      }
+
+      if (paintedCount > 0) {
+        state.lastPaintTime = now;
+        renderMap();
+        updateHUD();
+        playTone(420 + Math.random() * 140, 0.04, 'triangle', 0.04);
+        if (conqueredFrom) {
+          addLog(`⚔️ <b>${myCountry.name}</b>, ${conqueredFrom} toprağından ${paintedCount} piksel aldı`);
+        }
+      } else if (state.ammo < 1) {
+        showToast('Piksel depon boş! Üretim için bekle veya Fabrika kur.', 'warn');
+      } else if (state.borderRule) {
+        showToast('Sınır Kuralı açık: Kendi ülkenin sınırına komşu pikselleri boyayabilirsin.', 'info');
+      }
+    }
+
+    // =========================================================================
+    // AI COMPETITOR SIMULATION
+    // =========================================================================
+    function runAIStep() {
+      if (!state.aiEnabled || !state.ownerGrid || state.countries.length === 0) return;
+
+      // Pick 4 random active countries (excluding player) to expand 1-2 border pixels
+      let changed = false;
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const cIdx = Math.floor(Math.random() * state.countries.length);
+        if (cIdx === state.activeCountryIdx) continue;
+        const c = state.countries[cIdx];
+        if (c.pixels === 0) continue;
+
+        // Sample random coordinates to find a border pixel of this country
+        for (let s = 0; s < 45; s++) {
+          const rx = Math.floor(Math.random() * GRID_W);
+          const ry = Math.floor(Math.random() * GRID_H);
+          const idx = ry * GRID_W + rx;
+          if (state.ownerGrid[idx] !== cIdx) continue;
+
+          const dirs = [[1,0],[-1,0],[0,1],[0,-1]];
+          const [dx, dy] = dirs[Math.floor(Math.random() * 4)];
+          const nx = rx + dx;
+          const ny = ry + dy;
+          if (nx < 0 || nx >= GRID_W || ny < 0 || ny >= GRID_H) continue;
+
+          const nIdx = ny * GRID_W + nx;
+          const targetOwner = state.ownerGrid[nIdx];
+          if (targetOwner !== cIdx && targetOwner !== -1) {
+            const victim = state.countries[targetOwner].name;
+            setPixelInBuffer(nx, ny, cIdx);
+            changed = true;
+            if (Math.random() < 0.25) {
+              addLog(`🚩 <b>${c.name}</b>, ${victim} sınırından piksel fethetti`);
+            }
+            break;
+          }
+        }
+      }
+
+      if (changed) {
+        renderMap();
+        updateLeaderboard();
+      }
+    }
+
+    // =========================================================================
+    // HUD & LEADERBOARD UPDATES
+    // =========================================================================
+    function updateHUD() {
+      const c = state.countries[state.activeCountryIdx];
+      if (!c) return;
+
+      state.maxAmmo = getMaxAmmo(c);
+      const prod = getProductionRate(c);
+      const cdSec = getPaintCooldownSec(c);
+      const now = performance.now();
+      const remMs = state.lastPaintTime > 0 ? Math.max(0, cdSec * 1000 - (now - state.lastPaintTime)) : 0;
+
+      document.getElementById('activeCountrySwatch').style.backgroundColor = c.color;
+      document.getElementById('activeCountryName').textContent = c.name;
+      document.getElementById('ammoText').textContent = `${Math.floor(state.ammo)} / ${state.maxAmmo}`;
+      document.getElementById('prodRateText').textContent = `+${prod}/sn`;
+      const cdBadge = document.getElementById('cooldownBadge');
+      if (remMs > 0) {
+        cdBadge.textContent = `${(remMs / 1000).toFixed(1)}s bekle`;
+        cdBadge.className = 'text-amber-300';
+      } else {
+        cdBadge.textContent = `Hazır (${cdSec}s)`;
+        cdBadge.className = 'text-emerald-400';
+      }
+      document.getElementById('ammoBar').style.width = `${Math.min(100, (state.ammo / state.maxAmmo) * 100)}%`;
+
+      const totalFac = c.factories.workshop + c.factories.factory + c.factories.mega;
+      document.getElementById('totalFactoriesBadge').textContent = totalFac;
+
+      document.getElementById('statPixels').textContent = c.pixels.toLocaleString('tr-TR');
+      const share = state.totalLandPixels > 0 ? ((c.pixels / state.totalLandPixels) * 100).toFixed(2) : '0';
+      document.getElementById('statShare').textContent = `${share}%`;
+      document.getElementById('statPaintSpeed').textContent = `${cdSec} sn`;
+
+      // Update shop modal stats if open
+      document.getElementById('shopCountryName').textContent = c.name;
+      document.getElementById('shopProdRate').textContent = `+${prod}/sn`;
+      document.getElementById('shopPaintRate').textContent = `${cdSec} sn`;
+    }
+
+    function updateLeaderboard() {
+      const sorted = [...state.countries].sort((a, b) => b.pixels - a.pixels);
+      const myRank = sorted.findIndex(c => c.id === state.activeCountryIdx) + 1;
+      document.getElementById('statRank').textContent = `#${myRank}`;
+
+      const top12 = sorted.slice(0, 12);
+      const listEl = document.getElementById('leaderboardList');
+      listEl.innerHTML = top12.map((c, i) => {
+        const isMe = c.id === state.activeCountryIdx;
+        const pct = state.totalLandPixels > 0 ? ((c.pixels / state.totalLandPixels) * 100).toFixed(1) : '0.0';
+        return `
+          <button data-select-country="${c.id}" class="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs transition ${isMe ? 'bg-cyan-500/15 border border-cyan-500/40 text-white' : 'bg-slate-800/40 hover:bg-slate-800 text-slate-300 border border-transparent'}">
+            <div class="flex items-center gap-2 min-w-0">
+              <span class="w-4 text-[10px] font-bold text-slate-400">${i + 1}.</span>
+              <span class="w-3 h-3 rounded-sm shrink-0 border border-white/20" style="background:${c.color}"></span>
+              <span class="truncate font-semibold">${c.name}</span>
+            </div>
+            <div class="flex items-center gap-2 shrink-0 ml-2">
+              <span class="font-bold text-white">${c.pixels}</span>
+              <span class="text-[10px] text-slate-400 w-10 text-right">${pct}%</span>
+            </div>
+          </button>
+        `;
+      }).join('');
+
+      listEl.querySelectorAll('[data-select-country]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectCountry(Number(btn.dataset.selectCountry));
+        });
+      });
+    }
+
+    function selectCountry(idx) {
+      if (idx < 0 || idx >= state.countries.length) return;
+      state.activeCountryIdx = idx;
+      const c = state.countries[idx];
+      // Sync unlocked brush for this country
+      let maxB = 1;
+      if (c.factories.factory > 0) maxB = 2;
+      if (c.factories.mega > 0) maxB = 3;
+      state.unlockedBrush = maxB;
+      if (state.brushSize > maxB) setBrushSize(maxB);
+
+      state.maxAmmo = getMaxAmmo(c);
+      state.ammo = Math.min(state.maxAmmo, Math.max(state.ammo, 25));
+      updateHUD();
+      updateLeaderboard();
+      showToast(`${c.name} seçildi!`, 'success');
+    }
+
+    // =========================================================================
+    // SHOP & FACTORY PURCHASE FLOW
+    // =========================================================================
+    function renderFactoryCards() {
+      const c = state.countries[state.activeCountryIdx];
+      const container = document.getElementById('factoryCardsContainer');
+      container.innerHTML = FACTORY_TIERS.map(tier => {
+        const owned = c ? c.factories[tier.id] : 0;
+        return `
+          <div class="flex flex-col justify-between p-3.5 rounded-xl bg-slate-950/90 border border-slate-800 hover:border-slate-600 transition">
+            <div>
+              <div class="flex items-center justify-between mb-2">
+                <span class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-gradient-to-r ${tier.color} text-slate-950">${tier.badge}</span>
+                <span class="text-[11px] font-bold text-slate-400">Sahip: <strong class="text-white">${owned}</strong></span>
+              </div>
+              <h4 class="text-sm font-bold text-white">${tier.name}</h4>
+              <p class="text-[11px] text-slate-400 mt-1 leading-snug">${tier.desc}</p>
+              <div class="mt-3 space-y-1 text-[11px]">
+                <div class="flex justify-between"><span class="text-slate-400">Üretim Hızı:</span><span class="text-emerald-400 font-bold">+${tier.prodBonus} px/sn</span></div>
+                <div class="flex justify-between"><span class="text-slate-400">Boyama Hızı:</span><span class="text-amber-400 font-bold">+${tier.paintBonus} px/sn</span></div>
+                <div class="flex justify-between"><span class="text-slate-400">Depo Kapasitesi:</span><span class="text-cyan-400 font-bold">+${tier.capBonus} px</span></div>
+              </div>
+            </div>
+            <button data-buy-tier="${tier.id}" class="mt-4 w-full py-2 rounded-lg bg-gradient-to-r ${tier.color} text-slate-950 font-extrabold text-xs hover:opacity-90 transition">
+              Satın Al — ${tier.priceTRY} (${tier.priceUSD})
+            </button>
+          </div>
+        `;
+      }).join('');
+
+      container.querySelectorAll('[data-buy-tier]').forEach(btn => {
+        btn.addEventListener('click', () => openCheckout(btn.dataset.buyTier));
+      });
+    }
+
+    function openCheckout(tierId) {
+      const tier = FACTORY_TIERS.find(t => t.id === tierId);
+      if (!tier) return;
+      state.pendingTier = tier;
+      const c = state.countries[state.activeCountryIdx];
+      document.getElementById('checkoutTitle').textContent = `${tier.name} — ${tier.priceTRY}`;
+      document.getElementById('checkoutDesc').textContent = `${c.name} ülkesine 1 adet ${tier.name} kurulacak (+${tier.prodBonus} üretim/sn, +${tier.paintBonus} boyama/sn).`;
+      document.getElementById('checkoutPanel').classList.remove('hidden');
+    }
+
+    function confirmCheckout() {
+      if (!state.pendingTier) return;
+      const tier = state.pendingTier;
+      const c = state.countries[state.activeCountryIdx];
+      c.factories[tier.id]++;
+      if (tier.unlockBrush > state.unlockedBrush) {
+        state.unlockedBrush = tier.unlockBrush;
+      }
+      state.maxAmmo = getMaxAmmo(c);
+      state.ammo = Math.min(state.maxAmmo, state.ammo + 30);
+
+      document.getElementById('checkoutPanel').classList.add('hidden');
+      state.pendingTier = null;
+
+      renderFactoryCards();
+      updateHUD();
+      playTone(523.25, 0.1, 'triangle', 0.08);
+      setTimeout(() => playTone(659.25, 0.15, 'triangle', 0.08), 80);
+      if (typeof confetti === 'function') {
+        confetti({ particleCount: 55, spread: 60, origin: { y: 0.65 } });
+      }
+      showToast(`${c.name} için ${tier.name} kuruldu!`, 'success');
+      addLog(`🏭 <b>${c.name}</b> yeni bir ${tier.name} kurdu!`);
+    }
+
+    // =========================================================================
+    // UI INTERACTIONS & EVENT LISTENERS
+    // =========================================================================
+    function setTool(tool) {
+      state.tool = tool;
+      const btns = { paint: 'toolPaint', pan: 'toolPan', pick: 'toolPick' };
+      Object.entries(btns).forEach(([key, id]) => {
+        const el = document.getElementById(id);
+        if (key === tool) {
+          el.className = 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-cyan-500 text-slate-950 font-bold text-xs transition shrink-0';
+        } else {
+          el.className = 'flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-xs transition shrink-0';
+        }
+      });
+      mapContainer.style.cursor = tool === 'pan' ? 'grab' : (tool === 'pick' ? 'pointer' : 'crosshair');
+    }
+
+    function setBrushSize(size) {
+      if (size > state.unlockedBrush) {
+        showToast(`${size}×${size} fırça için Fabrika Mağazasından uygun fabrikayı kurmalısın!`, 'warn');
+        return;
+      }
+      state.brushSize = size;
+      document.querySelectorAll('.brush-btn').forEach(btn => {
+        const b = Number(btn.dataset.brush);
+        if (b === size) {
+          btn.className = 'brush-btn px-2 py-1 rounded-lg bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 text-[11px] font-bold';
+        } else {
+          btn.className = 'brush-btn px-2 py-1 rounded-lg bg-slate-800 text-slate-400 border border-slate-700 text-[11px] font-bold';
+        }
+      });
+    }
+
+    // Canvas Pointer Events
+    canvas.addEventListener('mousedown', (e) => {
+      initAudio();
+      if (e.button === 2 || e.button === 1 || state.tool === 'pan') {
+        state.isDragging = true;
+        state.lastMouseX = e.clientX;
+        state.lastMouseY = e.clientY;
+        mapContainer.style.cursor = 'grabbing';
+        return;
+      }
+      const { gx, gy } = screenToGrid(e.clientX, e.clientY);
+      if (gx < 0 || gx >= GRID_W || gy < 0 || gy >= GRID_H) return;
+
+      if (state.tool === 'pick') {
+        const owner = state.ownerGrid[gy * GRID_W + gx];
+        if (owner >= 0) {
+          selectCountry(owner);
+          setTool('paint');
+        } else {
+          showToast('Okyanus seçilemez, bir ülkenin üzerine tıkla.', 'info');
+        }
+        return;
+      }
+
+      state.isPainting = true;
+      paintAt(gx, gy);
+    });
+
+    window.addEventListener('mousemove', (e) => {
+      if (state.isDragging) {
+        state.panX += e.clientX - state.lastMouseX;
+        state.panY += e.clientY - state.lastMouseY;
+        state.lastMouseX = e.clientX;
+        state.lastMouseY = e.clientY;
+        renderMap();
+        return;
+      }
+
+      const { gx, gy, sx, sy } = screenToGrid(e.clientX, e.clientY);
+      const tooltip = document.getElementById('mapTooltip');
+      if (state.ownerGrid && gx >= 0 && gx < GRID_W && gy >= 0 && gy < GRID_H && e.target === canvas) {
+        const owner = state.ownerGrid[gy * GRID_W + gx];
+        tooltip.classList.remove('hidden');
+        tooltip.style.left = `${Math.min(canvas.width - 150, sx + 14)}px`;
+        tooltip.style.top = `${Math.max(8, sy - 38)}px`;
+        if (owner >= 0) {
+          const c = state.countries[owner];
+          document.getElementById('tooltipSwatch').style.backgroundColor = c.color;
+          document.getElementById('tooltipCountry').textContent = c.name;
+        } else {
+          document.getElementById('tooltipSwatch').style.backgroundColor = '#0a1224';
+          document.getElementById('tooltipCountry').textContent = 'Okyanus (Bölge Dışı)';
+        }
+        document.getElementById('tooltipMeta').textContent = `Piksel (${gx}, ${gy})`;
+
+        if (state.isPainting && state.tool === 'paint') {
+          paintAt(gx, gy);
+        }
+      } else {
+        tooltip.classList.add('hidden');
+      }
+    });
+
+    window.addEventListener('mouseup', () => {
+      state.isDragging = false;
+      state.isPainting = false;
+      if (state.tool === 'pan') mapContainer.style.cursor = 'grab';
+    });
+
+    canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+    canvas.addEventListener('wheel', (e) => {
+      e.preventDefault();
+      const rect = canvas.getBoundingClientRect();
+      const mx = e.clientX - rect.left;
+      const my = e.clientY - rect.top;
+      const factor = e.deltaY < 0 ? 1.18 : 0.85;
+      const newZoom = Math.max(0.5, Math.min(96, state.zoom * factor));
+      state.panX = mx - ((mx - state.panX) / state.zoom) * newZoom;
+      state.panY = my - ((my - state.panY) / state.zoom) * newZoom;
+      state.zoom = newZoom;
+      renderMap();
+    }, { passive: false });
+
+    // Touch support for mobile
+    let lastTouchDist = 0;
+    canvas.addEventListener('touchstart', (e) => {
+      initAudio();
+      if (e.touches.length === 1) {
+        const t = e.touches[0];
+        if (state.tool === 'pan') {
+          state.isDragging = true;
+          state.lastMouseX = t.clientX;
+          state.lastMouseY = t.clientY;
+        } else {
+          const { gx, gy } = screenToGrid(t.clientX, t.clientY);
+          if (state.tool === 'pick' && state.ownerGrid) {
+            const owner = state.ownerGrid[gy * GRID_W + gx];
+            if (owner >= 0) { selectCountry(owner); setTool('paint'); }
+          } else {
+            state.isPainting = true;
+            paintAt(gx, gy);
+          }
+        }
+      } else if (e.touches.length === 2) {
+        state.isPainting = false;
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        lastTouchDist = Math.hypot(dx, dy);
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchmove', (e) => {
+      if (e.touches.length === 1) {
+        const t = e.touches[0];
+        if (state.isDragging) {
+          state.panX += t.clientX - state.lastMouseX;
+          state.panY += t.clientY - state.lastMouseY;
+          state.lastMouseX = t.clientX;
+          state.lastMouseY = t.clientY;
+          renderMap();
+        } else if (state.isPainting) {
+          const { gx, gy } = screenToGrid(t.clientX, t.clientY);
+          paintAt(gx, gy);
+        }
+      } else if (e.touches.length === 2) {
+        const dx = e.touches[0].clientX - e.touches[1].clientX;
+        const dy = e.touches[0].clientY - e.touches[1].clientY;
+        const dist = Math.hypot(dx, dy);
+        if (lastTouchDist > 0) {
+          const factor = dist / lastTouchDist;
+          const cx = (e.touches[0].clientX + e.touches[1].clientX) / 2;
+          const cy = (e.touches[0].clientY + e.touches[1].clientY) / 2;
+          const rect = canvas.getBoundingClientRect();
+          const mx = cx - rect.left;
+          const my = cy - rect.top;
+          const newZoom = Math.max(0.5, Math.min(96, state.zoom * factor));
+          state.panX = mx - ((mx - state.panX) / state.zoom) * newZoom;
+          state.panY = my - ((my - state.panY) / state.zoom) * newZoom;
+          state.zoom = newZoom;
+          renderMap();
+        }
+        lastTouchDist = dist;
+      }
+    }, { passive: true });
+
+    canvas.addEventListener('touchend', () => {
+      state.isDragging = false;
+      state.isPainting = false;
+      lastTouchDist = 0;
+    });
+
+    // Toolbar Buttons
+    document.getElementById('toolPaint').addEventListener('click', () => setTool('paint'));
+    document.getElementById('toolPan').addEventListener('click', () => setTool('pan'));
+    document.getElementById('toolPick').addEventListener('click', () => setTool('pick'));
+
+    document.querySelectorAll('.brush-btn').forEach(btn => {
+      btn.addEventListener('click', () => setBrushSize(Number(btn.dataset.brush)));
+    });
+
+    document.getElementById('btnBorderRule').addEventListener('click', () => {
+      state.borderRule = !state.borderRule;
+      document.getElementById('borderRuleLabel').textContent = state.borderRule ? 'Sınır Kuralı: Açık' : 'Serbest Boyama';
+      showToast(state.borderRule ? 'Sınır Kuralı açıldı: Komşu piksellerden ilerleyebilirsin.' : 'Serbest Boyama açıldı: Haritada istediğin yeri boyayabilirsin.', 'info');
+    });
+
+    document.getElementById('btnZoomIn').addEventListener('click', () => {
+      const cx = canvas.width / 2, cy = canvas.height / 2;
+      const newZoom = Math.min(96, state.zoom * 1.35);
+      state.panX = cx - ((cx - state.panX) / state.zoom) * newZoom;
+      state.panY = cy - ((cy - state.panY) / state.zoom) * newZoom;
+      state.zoom = newZoom;
+      renderMap();
+    });
+
+    document.getElementById('btnZoomOut').addEventListener('click', () => {
+      const cx = canvas.width / 2, cy = canvas.height / 2;
+      const newZoom = Math.max(0.5, state.zoom * 0.75);
+      state.panX = cx - ((cx - state.panX) / state.zoom) * newZoom;
+      state.panY = cy - ((cy - state.panY) / state.zoom) * newZoom;
+      state.zoom = newZoom;
+      renderMap();
+    });
+
+    document.getElementById('btnResetView').addEventListener('click', resetView);
+
+    // Header Controls
+    document.getElementById('btnToggleAI').addEventListener('click', () => {
+      state.aiEnabled = !state.aiEnabled;
+      const btn = document.getElementById('btnToggleAI');
+      const label = document.getElementById('aiLabel');
+      if (state.aiEnabled) {
+        btn.className = 'flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 hover:bg-emerald-500/25 text-xs font-semibold transition';
+        label.textContent = 'Savaş: Açık';
+      } else {
+        btn.className = 'flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-slate-800 text-slate-400 border border-slate-700 hover:bg-slate-700 text-xs font-semibold transition';
+        label.textContent = 'Savaş: Durdu';
+      }
+    });
+
+    document.getElementById('btnToggleSound').addEventListener('click', () => {
+      state.soundEnabled = !state.soundEnabled;
+      const icon = document.getElementById('soundIcon');
+      icon.setAttribute('data-lucide', state.soundEnabled ? 'volume-2' : 'volume-x');
+      if (window.lucide) lucide.createIcons();
+    });
+
+    document.getElementById('btnToggleSidebar').addEventListener('click', () => {
+      const sb = document.getElementById('sidebarPanel');
+      sb.classList.toggle('hidden');
+      sb.classList.toggle('flex');
+    });
+
+    document.getElementById('btnCloseSidebar').addEventListener('click', () => {
+      const sb = document.getElementById('sidebarPanel');
+      sb.classList.add('hidden');
+      sb.classList.remove('flex');
+    });
+
+    // Country Modal
+    function renderCountryModalList(filter = '') {
+      const q = filter.trim().toLowerCase();
+      const filtered = state.countries
+        .filter(c => c.pixels > 0 && c.name.toLowerCase().includes(q))
+        .sort((a, b) => b.pixels - a.pixels);
+
+      const list = document.getElementById('countryModalList');
+      list.innerHTML = filtered.map(c => `
+        <button data-pick-id="${c.id}" class="w-full flex items-center justify-between px-3 py-2 rounded-xl hover:bg-slate-800 text-left text-xs transition ${c.id === state.activeCountryIdx ? 'bg-cyan-500/15 border border-cyan-500/40' : ''}">
+          <div class="flex items-center gap-2.5">
+            <span class="w-3.5 h-3.5 rounded-sm border border-white/25" style="background:${c.color}"></span>
+            <span class="font-semibold text-white">${c.name}</span>
+          </div>
+          <span class="text-slate-400 font-medium">${c.pixels} piksel</span>
+        </button>
+      `).join('');
+
+      list.querySelectorAll('[data-pick-id]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectCountry(Number(btn.dataset.pickId));
+          document.getElementById('countryModal').classList.add('hidden');
+        });
+      });
+    }
+
+    document.getElementById('btnOpenCountryModal').addEventListener('click', () => {
+      renderCountryModalList('');
+      document.getElementById('countrySearchInput').value = '';
+      document.getElementById('countryModal').classList.remove('hidden');
+    });
+
+    document.getElementById('btnCloseCountryModal').addEventListener('click', () => {
+      document.getElementById('countryModal').classList.add('hidden');
+    });
+
+    document.getElementById('countrySearchInput').addEventListener('input', (e) => {
+      renderCountryModalList(e.target.value);
+    });
+
+    // Shop Modal
+    document.getElementById('btnOpenShop').addEventListener('click', () => {
+      renderFactoryCards();
+      updateHUD();
+      document.getElementById('checkoutPanel').classList.add('hidden');
+      document.getElementById('shopModal').classList.remove('hidden');
+    });
+
+    document.getElementById('btnCloseShop').addEventListener('click', () => {
+      document.getElementById('shopModal').classList.add('hidden');
+    });
+
+    document.getElementById('btnCancelCheckout').addEventListener('click', () => {
+      document.getElementById('checkoutPanel').classList.add('hidden');
+    });
+
+    document.getElementById('btnConfirmCheckout').addEventListener('click', confirmCheckout);
+
+    document.getElementById('tabShopBuy').addEventListener('click', () => {
+      document.getElementById('shopBuyContent').classList.remove('hidden');
+      document.getElementById('shopBackendContent').classList.add('hidden');
+      document.getElementById('tabShopBuy').className = 'py-2.5 border-b-2 border-amber-400 text-amber-300';
+      document.getElementById('tabShopBackend').className = 'py-2.5 border-b-2 border-transparent text-slate-400 hover:text-slate-200';
+    });
+
+    document.getElementById('tabShopBackend').addEventListener('click', () => {
+      document.getElementById('shopBuyContent').classList.add('hidden');
+      document.getElementById('shopBackendContent').classList.remove('hidden');
+      document.getElementById('tabShopBackend').className = 'py-2.5 border-b-2 border-cyan-400 text-cyan-300';
+      document.getElementById('tabShopBuy').className = 'py-2.5 border-b-2 border-transparent text-slate-400 hover:text-slate-200';
+    });
+
+    // =========================================================================
+    // LOOPS & INITIALIZATION
+    // =========================================================================
+    window.addEventListener('resize', resizeCanvas);
+
+    // =========================================================================
+    // GOOGLE AUTHENTICATION (LOCAL SESSION + DEMO ACCOUNT CHOOSER)
+    // =========================================================================
+    function applyUserSession(user) {
+      state.user = user;
+      const badge = document.getElementById('userBadge');
+      if (user) {
+        const initials = user.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase() || 'G';
+        document.getElementById('userAvatar').textContent = initials;
+        document.getElementById('userName').textContent = user.name;
+        badge.classList.remove('hidden');
+        badge.classList.add('flex');
+        document.getElementById('loginModal').classList.add('hidden');
+        try { localStorage.setItem('pww_user', JSON.stringify(user)); } catch (e) {}
+      } else {
+        badge.classList.add('hidden');
+        badge.classList.remove('flex');
+        document.getElementById('loginModal').classList.remove('hidden');
+        try { localStorage.removeItem('pww_user'); } catch (e) {}
+      }
+    }
+
+    document.getElementById('btnGoogleMainSignIn').addEventListener('click', () => {
+      document.getElementById('googleAccountForm').classList.toggle('hidden');
+    });
+
+    document.querySelectorAll('.demo-google-btn').forEach(btn => {
+      btn.addEventListener('click', () => {
+        const [name, email] = btn.dataset.demoGoogle.split('|');
+        applyUserSession({ name, email });
+        showToast(`Hoş geldin, ${name}!`, 'success');
+      });
+    });
+
+    document.getElementById('btnConfirmCustomGoogle').addEventListener('click', () => {
+      const name = document.getElementById('customGoogleName').value.trim() || 'Google Oyuncusu';
+      const email = document.getElementById('customGoogleEmail').value.trim() || 'oyuncu@gmail.com';
+      applyUserSession({ name, email });
+      showToast(`Hoş geldin, ${name}!`, 'success');
+    });
+
+    document.getElementById('btnLogout').addEventListener('click', () => {
+      applyUserSession(null);
+      showToast('Hesaptan çıkış yapıldı.', 'info');
+    });
+
+    window.onload = () => {
+      if (window.lucide) lucide.createIcons();
+      try {
+        const saved = localStorage.getItem('pww_user');
+        if (saved) applyUserSession(JSON.parse(saved));
+        else document.getElementById('loginModal').classList.remove('hidden');
+      } catch (e) {
+        document.getElementById('loginModal').classList.remove('hidden');
+      }
+      resizeCanvas();
+      loadWorldMap();
+
+      // Pixel production tick (every 200ms)
+      setInterval(() => {
+        const c = state.countries[state.activeCountryIdx];
+        if (!c) return;
+        const prod = getProductionRate(c);
+        state.maxAmmo = getMaxAmmo(c);
+        if (state.ammo < state.maxAmmo) {
+          state.ammo = Math.min(state.maxAmmo, state.ammo + prod * 0.2);
+        }
+        updateHUD();
+      }, 200);
+
+      // AI competitor war tick (every 600ms)
+      setInterval(runAIStep, 600);
+    };
+  </script>
+</body>
+</html>

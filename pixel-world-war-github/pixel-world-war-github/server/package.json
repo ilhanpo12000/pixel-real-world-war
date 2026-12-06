@@ -1,0 +1,12 @@
+{
+  "name": "pixel-world-war-server",
+  "version": "1.0.0",
+  "description": "High-concurrency single-node WebSocket server for Pixel World War (100k+ connections via uWebSockets.js & binary delta batching)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "uWebSockets.js": "github:uNetworking/uWebSockets.js#v20.48.0"
+  }
+}
